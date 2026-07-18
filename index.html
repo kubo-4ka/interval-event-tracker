@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="ja" data-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>間隔イベント予実カレンダー</title>
+    <script>
+      (() => {
+        const savedTheme = localStorage.getItem("intervalEventTracker.theme");
+        document.documentElement.dataset.theme =
+          savedTheme === "dark" ? "dark" : "light";
+      })();
+    </script>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header class="app-header">
+      <div class="header-inner">
+        <div>
+          <p class="eyebrow">INTERVAL EVENT TRACKER</p>
+          <h1>間隔イベント予実カレンダー</h1>
+          <p class="header-description">
+            「毎日○時」ではなく、「○時間○分おき」に行う予定を可視化し、開始・終了実績を記録します。
+          </p>
+        </div>
+
+        <label class="theme-control">
+          <span>テーマ</span>
+          <select id="themeSelect" aria-label="画面テーマ">
+            <option value="light">ライト</option>
+            <option value="dark">ダーク</option>
+          </select>
+        </label>
+      </div>
+    </header>
+
+    <main class="app-shell">
+      <section class="panel settings-panel">
+        <div class="section-heading">
+          <div>
+            <p class="section-kicker">SETTINGS</p>
+            <h2>イベント設定</h2>
+            <p id="formModeText" class="section-description">
+              新しいイベントを作成します。
+            </p>
+          </div>
+          <div class="heading-badges">
+            <span id="editModeBadge" class="mode-badge" hidden>編集中</span>
+            <span class="required-note"><span>*</span> 必須項目</span>
+          </div>
+        </div>
+
+        <form id="eventForm" novalidate>
+          <div class="form-grid">
+            <label class="field field-name">
+              <span>イベント名</span>
+              <input
+                id="eventName"
+                type="text"
+                maxlength="80"
+                placeholder="例：薬を飲む、ガーゼ交換"
+              />
+            </label>
+
+            <fieldset class="field-group">
+              <legend>実施間隔 <span class="required">*</span></legend>
+              <div class="duration-inputs">
+                <label>
+                  <input
+                    id="intervalHours"
+                    type="number"
+                    min="0"
+                    max="999"
+                    value="3"
+                    inputmode="numeric"
+                    required
+                  />
+                  <span>時間</span>
+                </label>
+                <label>
+                  <input
+                    id="intervalMinutes"
+                    type="number"
+                    min="0"
+                    max="59"
+                    value="0"
+                    inputmode="numeric"
+                    required
+                  />
+                  <span>分</span>
+                </label>
+              </div>
+              <small>0時間0分は指定できません。</small>
+            </fieldset>
+
+            <fieldset class="field-group">
+              <legend>所要時間 <span class="required">*</span></legend>
+              <div class="duration-inputs">
+                <label>
+                  <input
+                    id="durationHours"
+                    type="number"
+                    min="0"
+                    max="999"
+                    value="0"
+                    inputmode="numeric"
+                    required
+                  />
+                  <span>時間</span>
+                </label>
+                <label>
+                  <input
+                    id="durationMinutes"
+                    type="number"
+                    min="0"
+                    max="59"
+                    value="15"
+                    inputmode="numeric"
+                    required
+                  />
+                  <span>分</span>
+                </label>
+              </div>
+              <small>予定終了時刻の計算に使用します。</small>
+            </fieldset>
+
+            <label class="field field-next-start-rule">
+              <span
+                >次回開始時間の計算方法 <span class="required">*</span></span
+              >
+              <select id="nextStartRule" required>
+                <option value="START_TO_START">
+                  前回の開始時刻から実施間隔後
+                </option>
+                <option value="END_TO_START">
+                  前回の予定終了時刻から実施間隔後
+                </option>
+              </select>
+              <small
+                >例：間隔3時間・所要1時間の場合、上は3時間後、下は4時間後に次回開始します。</small
+              >
+            </label>
+
+            <label class="field">
+              <span>開始日</span>
+              <input id="startDate" type="date" />
+              <small>未入力時は本日です。</small>
+            </label>
+
+            <label class="field">
+              <span>基準開始時刻</span>
+              <input id="startTime" type="time" />
+              <small>未入力時は現在時刻です。</small>
+            </label>
+
+            <label class="field">
+              <span>終了日</span>
+              <input id="endDate" type="date" />
+              <small>未入力時は無期限です。</small>
+            </label>
+
+            <label class="field field-memo">
+              <span>メモ</span>
+              <input
+                id="eventMemo"
+                type="text"
+                maxlength="120"
+                placeholder="任意の補足"
+              />
+            </label>
+          </div>
+
+          <div
+            id="formError"
+            class="form-message error"
+            role="alert"
+            hidden
+          ></div>
+          <div
+            id="formSuccess"
+            class="form-message success"
+            role="status"
+            hidden
+          ></div>
+
+          <div class="button-row">
+            <button id="submitEventButton" class="primary-button" type="submit">
+              イベント作成
+            </button>
+            <button
+              id="cancelEditButton"
+              class="secondary-button"
+              type="button"
+              hidden
+            >
+              編集をキャンセル
+            </button>
+            <button id="resetFormButton" class="secondary-button" type="button">
+              入力を初期化
+            </button>
+          </div>
+        </form>
+      </section>
+
+      <section class="panel management-panel">
+        <div class="section-heading">
+          <div>
+            <p class="section-kicker">EVENT MANAGEMENT</p>
+            <h2>保存済イベント</h2>
+            <p class="section-description">
+              イベントの確認、設定更新、削除、CSV出力を行います。
+            </p>
+          </div>
+          <span id="eventCountBadge" class="count-badge">0件</span>
+        </div>
+
+        <div class="management-grid">
+          <div class="management-controls">
+            <label class="field">
+              <span>イベント選択</span>
+              <select id="eventSelect">
+                <option value="">イベントはありません</option>
+              </select>
+            </label>
+
+            <div class="button-row compact">
+              <button
+                id="editSelectedButton"
+                class="secondary-button"
+                type="button"
+              >
+                設定を編集
+              </button>
+              <button
+                id="deleteSelectedButton"
+                class="danger-outline-button"
+                type="button"
+              >
+                選択イベント削除
+              </button>
+              <button id="deleteAllButton" class="danger-button" type="button">
+                全件削除
+              </button>
+            </div>
+
+            <div class="export-box">
+              <div>
+                <h3>CSV出力</h3>
+                <p>設定情報と、記録済実績を別々のCSVとして出力できます。</p>
+              </div>
+              <div class="button-row compact">
+                <button
+                  id="exportSettingsCsvButton"
+                  class="secondary-button"
+                  type="button"
+                >
+                  設定CSV出力
+                </button>
+                <button
+                  id="exportActualsCsvButton"
+                  class="secondary-button"
+                  type="button"
+                >
+                  実績CSV出力
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div id="selectedEventSummary" class="selected-event-summary empty">
+            保存済イベントを選択すると、設定内容がここに表示されます。
+          </div>
+        </div>
+      </section>
+
+      <section class="panel calendar-panel">
+        <div class="section-heading calendar-heading">
+          <div>
+            <p class="section-kicker">MONTHLY CALENDAR</p>
+            <h2>月別カレンダー</h2>
+            <p class="section-description">
+              日付を選択すると、その日の予定と実績入力欄を表示します。
+            </p>
+          </div>
+
+          <div class="calendar-controls">
+            <label class="inline-field">
+              <span>表示イベント</span>
+              <select id="displayEventSelect">
+                <option value="ALL">すべてのイベント</option>
+              </select>
+            </label>
+            <div class="month-navigation">
+              <button
+                id="prevMonthButton"
+                class="icon-button"
+                type="button"
+                aria-label="前月"
+              >
+                ‹
+              </button>
+              <button
+                id="todayButton"
+                class="secondary-button small"
+                type="button"
+              >
+                今月
+              </button>
+              <button
+                id="nextMonthButton"
+                class="icon-button"
+                type="button"
+                aria-label="次月"
+              >
+                ›
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="calendar-title-row">
+          <h3 id="calendarTitle"></h3>
+          <div class="legend">
+            <span><i class="legend-dot scheduled"></i>予定あり</span>
+            <span><i class="legend-dot actual"></i>実績あり</span>
+          </div>
+        </div>
+
+        <div class="calendar-scroll">
+          <div class="calendar-surface">
+            <div class="calendar-weekdays" aria-hidden="true">
+              <span>日</span><span>月</span><span>火</span><span>水</span
+              ><span>木</span><span>金</span><span>土</span>
+            </div>
+            <div id="calendarGrid" class="calendar-grid"></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel daily-panel">
+        <div class="section-heading daily-heading">
+          <div>
+            <p class="section-kicker">DAILY PLAN & ACTUAL</p>
+            <h2 id="dailyTitle">日別の予定</h2>
+            <p id="dailyFilterText" class="section-description"></p>
+          </div>
+          <div id="dailySummary" class="daily-summary"></div>
+        </div>
+
+        <div id="dailyEmptyState" class="empty-state">
+          カレンダーの日付を選択すると、その日の予定が表示されます。
+        </div>
+        <div id="dailyEventList" class="daily-event-list"></div>
+      </section>
+    </main>
+
+    <template id="dailyEventTemplate">
+      <article class="daily-event-card">
+        <div class="event-card-main">
+          <div>
+            <p class="event-card-id"></p>
+            <h3 class="event-card-name"></h3>
+            <p class="event-card-plan"></p>
+            <p class="event-card-meta"></p>
+          </div>
+          <span class="status-badge">未記録</span>
+        </div>
+
+        <div class="actual-input-area">
+          <label>
+            <span>実績開始</span>
+            <input class="actual-start" type="datetime-local" />
+          </label>
+          <label>
+            <span>実績終了</span>
+            <input class="actual-end" type="datetime-local" />
+          </label>
+          <label class="actual-note-label">
+            <span>実績メモ</span>
+            <input
+              class="actual-note"
+              type="text"
+              maxlength="120"
+              placeholder="任意"
+            />
+          </label>
+          <div class="actual-buttons">
+            <button
+              class="save-actual-button primary-button small"
+              type="button"
+            >
+              実績保存
+            </button>
+            <button
+              class="clear-actual-button secondary-button small"
+              type="button"
+            >
+              実績クリア
+            </button>
+          </div>
+        </div>
+        <p class="save-message" aria-live="polite"></p>
+      </article>
+    </template>
+
+    <script src="app.js"></script>
+  </body>
+</html>
